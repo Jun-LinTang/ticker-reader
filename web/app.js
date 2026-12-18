@@ -12,6 +12,7 @@
   var fontVal = document.getElementById("fontVal");
   var topmostChk = document.getElementById("topmost");
   var autoOpenChk = document.getElementById("autoopen");
+  var pinBtn = document.getElementById("pinBtn");
   var followChk = document.getElementById("follow");
   var btnGear = document.getElementById("btnGear");
   var btnToc = document.getElementById("btnToc");
@@ -169,6 +170,8 @@
 
   window.__setTopmost = function (v) { topmostChk.checked = !!v; };
   window.__setAutoOpen = function (v) { if (autoOpenChk) autoOpenChk.checked = !!v; };
+  window.__setPinState = function (v) { if (pinBtn) pinBtn.textContent = v ? "解除钉住" : "钉住当前程序"; };
+  window.__setPinPrompt = function (t) { if (pinBtn) pinBtn.textContent = t || "钉住当前程序"; };
   window.__setFollow = function (v) { if (followChk) followChk.checked = !!v; };
 
   function applyFont() {
@@ -231,6 +234,7 @@
       state.progress = frac;
       setActiveByTarget(found.id);
     }
+    markDirty();
   }
 
   // ---------- 自动播放已关闭：仅支持滚轮手动滚动 ----------
@@ -294,6 +298,7 @@
   if (autoOpenChk) autoOpenChk.addEventListener("change", function () { post({ t: "autoopen", v: autoOpenChk.checked }); });
   if (followChk) followChk.addEventListener("change", function () { post({ t: "follow", v: followChk.checked }); });
   document.getElementById("openBtn").addEventListener("click", function () { post({ t: "open" }); });
+  if (pinBtn) pinBtn.addEventListener("click", function () { post({ t: "pinpick" }); });
   document.getElementById("exitBtn").addEventListener("click", function () { flush(); post({ t: "exit" }); });
 
   // ---------- 选中态 ----------

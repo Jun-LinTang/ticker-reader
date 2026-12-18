@@ -37,6 +37,16 @@ namespace TickerReader
         private bool _follow = true;
         private bool _autoLoadTried;
 
+        private IntPtr _pinHwnd = IntPtr.Zero;
+        private int _pinOffsetX;
+        private int _pinOffsetY;
+        private bool _pinHidden;
+        private bool _pinSuspend;
+        private bool _pinWasTopmost;
+        private DispatcherTimer _pinTimer;
+        private DispatcherTimer _pinCountdown;
+        private DateTime _pinPickDeadline;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -59,6 +69,10 @@ namespace TickerReader
 
             var core = Web.CoreWebView2;
             _hwnd = new WindowInteropHelper(this).Handle;
+
+            RegisterHotKey(_hwnd, HOTKEY_ID, MOD_CONTROL | MOD_ALT, VK_P);
+            var hwndSource = HwndSource.FromHwnd(_hwnd);
+            if (hwndSource != null) hwndSource.AddHook(WndProc);
             core.SetVirtualHostNameToFolderMapping("app.local", _webDir, CoreWebView2HostResourceAccessKind.Allow);
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -74,7 +88,7 @@ namespace TickerReader
             };
 
             Topmost = _state.Topmost;
-            Web.Source = new Uri("https://app.local/index.html");
+            Web.Source = new Uri("https://app.local/index.html?v=pin1");
         }
 
         private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -88,6 +102,10 @@ namespace TickerReader
                 {
                     case "drag":
                         NativeWindowDrag();
+                        RecomputePinOffset();
+                        break;
+                    case "pinpick":
+                        StartPinPick();
                         break;
                     case "open":
                         OpenFile();
@@ -206,12 +224,18 @@ namespace TickerReader
         private void NativeWindowDrag()
         {
             if (_hwnd == IntPtr.Zero) return;
+            bool wasPinned = _pinHwnd != IntPtr.Zero;
+            if (wasPinned) _pinSuspend = true;
             try
             {
                 ReleaseCapture();
                 SendMessage(_hwnd, 0xA1 /*WM_NCLBUTTONDOWN*/, (IntPtr)2 /*HTCAPTION*/, IntPtr.Zero);
             }
             catch { }
+            finally
+            {
+                if (wasPinned) _pinSuspend = false;
+            }
         }
 
         private void StartWindowDrag()
@@ -244,6 +268,162 @@ namespace TickerReader
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
 
+        // ---------------- 钉住目标窗口（owned window 悬浮跟随） ----------------
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
+            {
+                TogglePinForeground();
+                handled = true;
+            }
+            return IntPtr.Zero;
+        }
+
+        private void TogglePinForeground()
+        {
+            if (_pinHwnd != IntPtr.Zero) { Unpin(); return; }
+            var fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == _hwnd) return;
+            PinTo(fg);
+        }
+
+        private void StartPinPick()
+        {
+            if (_pinHwnd != IntPtr.Zero) { Unpin(); return; }
+            if (_pinCountdown != null) _pinCountdown.Stop();
+            _pinPickDeadline = DateTime.Now.AddSeconds(5);
+            SetPinPrompt("请点一下目标窗口…");
+            if (_pinCountdown == null)
+            {
+                _pinCountdown = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                _pinCountdown.Tick += PinPickTick;
+            }
+            _pinCountdown.Start();
+        }
+
+        private void PinPickTick(object sender, EventArgs e)
+        {
+            var fg = GetForegroundWindow();
+            if (fg != IntPtr.Zero && fg != _hwnd && IsWindow(fg))
+            {
+                _pinCountdown.Stop();
+                PinTo(fg);
+                return;
+            }
+            if (DateTime.Now > _pinPickDeadline)
+            {
+                _pinCountdown.Stop();
+                SetPinState(false);
+            }
+        }
+
+        private void PinTo(IntPtr target)
+        {
+            if (target == IntPtr.Zero || target == _hwnd || !IsWindow(target)) return;
+
+            GetWindowRect(_hwnd, out var self);
+            GetWindowRect(target, out var tr);
+            _pinOffsetX = self.Left - tr.Left;
+            _pinOffsetY = self.Top - tr.Top;
+
+            _pinHwnd = target;
+            _pinWasTopmost = Topmost;
+            _pinHidden = false;
+            _pinSuspend = false;
+            Topmost = false;
+            SetWindowPos(_hwnd, IntPtr.Zero, self.Left, self.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+            if (_pinTimer == null)
+            {
+                _pinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                _pinTimer.Tick += PinFollowTick;
+            }
+            _pinTimer.Start();
+            SetPinState(true);
+        }
+
+        private void Unpin()
+        {
+            if (_pinTimer != null) _pinTimer.Stop();
+            if (_pinCountdown != null) _pinCountdown.Stop();
+            if (_pinHidden)
+            {
+                ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
+                _pinHidden = false;
+            }
+            _pinHwnd = IntPtr.Zero;
+            Topmost = _pinWasTopmost;
+            SetPinState(false);
+        }
+
+        private void PinFollowTick(object sender, EventArgs e)
+        {
+            if (_pinHwnd == IntPtr.Zero) { if (_pinTimer != null) _pinTimer.Stop(); return; }
+            if (_pinSuspend) return;
+            if (!IsWindow(_pinHwnd)) { Unpin(); return; }
+
+            if (IsIconic(_pinHwnd))
+            {
+                if (!_pinHidden) { ShowWindow(_hwnd, SW_HIDE); _pinHidden = true; }
+                return;
+            }
+            if (_pinHidden) { ShowWindow(_hwnd, SW_SHOWNOACTIVATE); _pinHidden = false; }
+
+            GetWindowRect(_pinHwnd, out var r);
+            SetWindowPos(_hwnd, IntPtr.Zero,
+                r.Left + _pinOffsetX, r.Top + _pinOffsetY,
+                0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+            // 目标在前台 → 临时置顶压住它；切到别的程序 → 取消置顶，不压别人
+            bool active = IsTargetActive(_pinHwnd);
+            if (Topmost != active) Topmost = active;
+        }
+
+        private static bool IsTargetActive(IntPtr target)
+        {
+            var fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return false;
+            if (fg == target) return true;
+            if (GetAncestor(fg, GA_ROOT) == target) return true;
+            if (GetWindow(fg, GW_OWNER) == target) return true;
+            return false;
+        }
+
+        private void RecomputePinOffset()
+        {
+            if (_pinHwnd == IntPtr.Zero) return;
+            GetWindowRect(_hwnd, out var self);
+            GetWindowRect(_pinHwnd, out var tr);
+            _pinOffsetX = self.Left - tr.Left;
+            _pinOffsetY = self.Top - tr.Top;
+        }
+
+        private void SetPinState(bool pinned)
+        {
+            try
+            {
+                _ = Web?.CoreWebView2?.ExecuteScriptAsync(
+                    $"window.__setPinState && window.__setPinState({(pinned ? "true" : "false")});");
+            }
+            catch { }
+        }
+
+        private void SetPinPrompt(string text)
+        {
+            try
+            {
+                _ = Web?.CoreWebView2?.ExecuteScriptAsync(
+                    "window.__setPinPrompt && window.__setPinPrompt(" + JsonSerializer.Serialize(text) + ");");
+            }
+            catch { }
+        }
+
+        private static void SetOwner(IntPtr hwnd, IntPtr owner)
+        {
+            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, owner);
+        }
+
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
@@ -257,6 +437,33 @@ namespace TickerReader
         [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr hdc, int x, int y);
         [DllImport("user32.dll")] private static extern bool ReleaseCapture();
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private const int GWLP_HWNDPARENT = -8;
+        private const int WM_HOTKEY = 0x0312;
+        private const int HOTKEY_ID = 1;
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const uint VK_P = 0x50;
+        private const int SW_HIDE = 0;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private const uint GA_ROOT = 2;
+        private const uint GW_OWNER = 4;
+
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)] private static extern IntPtr SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+        private static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong)
+        {
+            return IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, dwNewLong);
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT { public int X; public int Y; }
@@ -391,6 +598,13 @@ namespace TickerReader
 
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_pinTimer != null) _pinTimer.Stop();
+            if (_pinCountdown != null) _pinCountdown.Stop();
+            if (_hwnd != IntPtr.Zero)
+            {
+                UnregisterHotKey(_hwnd, HOTKEY_ID);
+                _pinHwnd = IntPtr.Zero;
+            }
             SaveState();
         }
     }
