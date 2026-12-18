@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="reader">
+    <div id="content">
+      <div class="hint">点击窗口任意处<br/>→ 右上角 ⚙ → 打开文件<br/>（支持 txt / epub）</div>
+    </div>
+    <div id="endHint">— 已读完 —</div>
+  </div>
+
+  <div id="ui">
+    <button id="btnToc" class="icon" title="目录">☰</button>
+    <button id="btnGear" class="icon" title="设置">⚙</button>
+  </div>
+
+  <aside id="toc">
+    <div class="toc-head">目录</div>
+    <div id="tocList"></div>
+  </aside>
+
+  <div id="panel">
+    <div class="row" style="display:none">
+      <label>速度</label>
+      <input id="speed" type="range" min="5" max="300" step="1" value="30" />
+      <span id="speedVal" class="val">30</span>
+    </div>
+    <div class="row">
+      <label>字号</label>
+      <button id="fontDown" class="mini">A－</button>
+      <span id="fontVal" class="val">13</span>
+      <button id="fontUp" class="mini">A＋</button>
+    </div>
+    <div class="row">
+      <label>置顶</label>
+      <input id="topmost" type="checkbox" checked />
+    </div>
+    <div class="row btns">
+      <button id="openBtn" class="wide">打开文件</button>
+    </div>
+    <div class="row btns">
+      <button id="exitBtn" class="wide danger">退出</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+bin/
+obj/
+library/
+state.json
+*.user
+.vs/
