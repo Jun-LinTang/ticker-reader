@@ -42,6 +42,8 @@ namespace TickerReader
         private int _pinOffsetY;
         private bool _pinHidden;
         private bool _pinSuspend;
+        private bool _pinPosValid;
+        private RECT _lastPinRect;
         private bool _pinWasTopmost;
         private DispatcherTimer _pinTimer;
         private DispatcherTimer _pinCountdown;
@@ -330,12 +332,13 @@ namespace TickerReader
             _pinWasTopmost = Topmost;
             _pinHidden = false;
             _pinSuspend = false;
+            _pinPosValid = false;
             Topmost = false;
             SetWindowPos(_hwnd, IntPtr.Zero, self.Left, self.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
             if (_pinTimer == null)
             {
-                _pinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                _pinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
                 _pinTimer.Tick += PinFollowTick;
             }
             _pinTimer.Start();
@@ -352,6 +355,7 @@ namespace TickerReader
                 _pinHidden = false;
             }
             _pinHwnd = IntPtr.Zero;
+            _pinPosValid = false;
             Topmost = _pinWasTopmost;
             SetPinState(false);
         }
@@ -367,13 +371,18 @@ namespace TickerReader
                 if (!_pinHidden) { ShowWindow(_hwnd, SW_HIDE); _pinHidden = true; }
                 return;
             }
-            if (_pinHidden) { ShowWindow(_hwnd, SW_SHOWNOACTIVATE); _pinHidden = false; }
+            if (_pinHidden) { ShowWindow(_hwnd, SW_SHOWNOACTIVATE); _pinHidden = false; _pinPosValid = false; }
 
             GetWindowRect(_pinHwnd, out var r);
-            SetWindowPos(_hwnd, IntPtr.Zero,
-                r.Left + _pinOffsetX, r.Top + _pinOffsetY,
-                0, 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            if (!_pinPosValid || r.Left != _lastPinRect.Left || r.Top != _lastPinRect.Top)
+            {
+                _lastPinRect = r;
+                _pinPosValid = true;
+                SetWindowPos(_hwnd, IntPtr.Zero,
+                    r.Left + _pinOffsetX, r.Top + _pinOffsetY,
+                    0, 0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
 
             // 目标在前台 → 临时置顶压住它；切到别的程序 → 取消置顶，不压别人
             bool active = IsTargetActive(_pinHwnd);
@@ -397,6 +406,7 @@ namespace TickerReader
             GetWindowRect(_pinHwnd, out var tr);
             _pinOffsetX = self.Left - tr.Left;
             _pinOffsetY = self.Top - tr.Top;
+            _pinPosValid = false;
         }
 
         private void SetPinState(bool pinned)

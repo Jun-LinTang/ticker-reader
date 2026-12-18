@@ -1,11 +1,18 @@
 # TickerReader · A 版（WebView2）
 
+![build](https://github.com/Jun-LinTang/ticker-reader/actions/workflows/ci.yml/badge.svg)
+
 > 本目录是 **A 版**。
 > B 版（完全透明、文字浮桌面）在隔壁目录：**`..\reader-transparent\`**
 
 ---
 
 ## 一、快速开始
+
+**获取方式**（任选其一）：
+
+- 克隆：`git clone https://github.com/Jun-LinTang/ticker-reader.git`
+- 免编译：到 [Actions](https://github.com/Jun-LinTang/ticker-reader/actions) 最新一次 `build` 运行，下载 `TickerReader-bin` 产物
 
 双击本目录下的 **`启动阅读器.cmd`** 即可运行（首次会自动编译，之后直接启动）。
 
@@ -69,7 +76,7 @@
 
 - 目标程序在前台时，阅读器压在它上方；
 - 你切到别的程序（比如聊天窗口）时，阅读器自动取消置顶让位，不挡住别的程序；
-- 目标移动时按**相对位置**跟随，目标最小化时阅读器隐藏、恢复时再显示；
+- 目标移动时按**相对位置**近乎实时跟随（约 16ms 刷新），目标最小化时阅读器隐藏、恢复时再显示；
 - 钉住状态下拖动阅读器，松手后会以新位置继续跟随；
 - 目标程序关闭后自动解除钉住，并恢复你原来的置顶设置。
 
@@ -105,6 +112,8 @@
 reader\                     ← A 版（本目录）
 ├─ 启动阅读器.cmd            ← 双击运行
 ├─ TickerReader.csproj
+├─ .gitignore
+├─ .github\workflows\ci.yml  ← GitHub Actions 自动构建
 ├─ App.xaml / App.xaml.cs
 ├─ MainWindow.xaml / .cs
 ├─ web\                     ← 页面（HTML/CSS/JS）
@@ -117,7 +126,16 @@ reader\                     ← A 版（本目录）
 
 ---
 
-## 九、数据与记忆
+## 九、构建与 CI
+
+- 本地构建：`dotnet build TickerReader.csproj -c Release`（需 .NET 10 SDK）
+- 产物路径：`bin\Release\net10.0-windows\TickerReader.exe`
+- CI：push / PR 到 `main` 或手动触发，会在 `windows-latest` 上 Release 构建，并把 exe 目录作为 `TickerReader-bin` 产物上传
+- 运行记录：<https://github.com/Jun-LinTang/ticker-reader/actions>
+
+---
+
+## 十、数据与记忆
 
 - 状态文件 `state.json` 生成在 **exe 同目录**（`bin\Release\net10.0-windows\state.json`），记录窗口位置、置顶、续读开关、每个文件的速度/字号/进度。
 - 想清空记忆：删掉该 `state.json` 即可。
@@ -125,7 +143,7 @@ reader\                     ← A 版（本目录）
 
 ---
 
-## 十、常见问题
+## 十一、常见问题
 
 - **打开后一片白？** 点一下窗口让 ⚙ 出现 → ⚙ → 打开文件。
 - **为什么不能自动滚？** 已按需求关闭自动播放，请用滚轮手动滑。
@@ -136,6 +154,6 @@ reader\                     ← A 版（本目录）
 
 ---
 
-## 十一、删除 / 回滚
+## 十二、删除 / 回滚
 
 A 版完全独立，直接删除本 `reader\` 目录即可，不影响 B 版。
