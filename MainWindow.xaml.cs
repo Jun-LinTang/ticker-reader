@@ -35,6 +35,7 @@ namespace TickerReader
         private POINT _dragStartCursor;
         private RECT _dragStartRect;
         private bool _follow = true;
+        private bool _autoLoadTried;
 
         public MainWindow()
         {
@@ -68,6 +69,8 @@ namespace TickerReader
                 Topmost = _state.Topmost;
                 await core.ExecuteScriptAsync($"window.__setTopmost && window.__setTopmost({(_state.Topmost ? "true" : "false")});");
                 await core.ExecuteScriptAsync($"window.__setFollow && window.__setFollow({(_follow ? "true" : "false")});");
+                await core.ExecuteScriptAsync($"window.__setAutoOpen && window.__setAutoOpen({(_state.AutoOpenLast ? "true" : "false")});");
+                TryAutoLoadLast();
             };
 
             Topmost = _state.Topmost;
@@ -103,12 +106,41 @@ namespace TickerReader
                         if (!_follow) ApplyBackground(255, 255, 255);
                         SaveState();
                         break;
+                    case "autoopen":
+                        _state.AutoOpenLast = root.GetProperty("v").GetBoolean();
+                        SaveState();
+                        break;
                     case "state":
                         SaveFileState(root.GetProperty("data"));
                         break;
                 }
             }
             catch { }
+        }
+
+        private void TryAutoLoadLast()
+        {
+            if (_autoLoadTried) return;
+            _autoLoadTried = true;
+            if (!_state.AutoOpenLast || _currentPath != null) return;
+            var last = GetLastBookPath();
+            if (last != null) LoadBook(last);
+        }
+
+        private string GetLastBookPath()
+        {
+            string best = null;
+            DateTime bestTime = DateTime.MinValue;
+            foreach (var kv in _state.Files)
+            {
+                if (kv.Value == null || kv.Value.LastOpened == null) continue;
+                if (kv.Value.LastOpened.Value > bestTime && File.Exists(kv.Key))
+                {
+                    bestTime = kv.Value.LastOpened.Value;
+                    best = kv.Key;
+                }
+            }
+            return best;
         }
 
         private void SampleBackground()
@@ -370,6 +402,7 @@ namespace TickerReader
         public WindowGeom Window { get; set; }
         public bool Topmost { get; set; } = true;
         public bool Follow { get; set; } = true;
+        public bool AutoOpenLast { get; set; } = true;
         public string Theme { get; set; } = "sepia";
         public Dictionary<string, FileState> Files { get; set; } = new Dictionary<string, FileState>();
     }

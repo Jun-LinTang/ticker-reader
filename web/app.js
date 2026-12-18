@@ -11,6 +11,7 @@
   var speedVal = document.getElementById("speedVal");
   var fontVal = document.getElementById("fontVal");
   var topmostChk = document.getElementById("topmost");
+  var autoOpenChk = document.getElementById("autoopen");
   var followChk = document.getElementById("follow");
   var btnGear = document.getElementById("btnGear");
   var btnToc = document.getElementById("btnToc");
@@ -145,6 +146,10 @@
     renderBatch();
     fillViewport();
 
+    if (panelOpen) { panelOpen = false; panel.classList.remove("show"); }
+    if (tocOpen) { tocOpen = false; tocEl.classList.remove("show"); }
+    deselect();
+
     requestAnimationFrame(function () {
       var idx = chapterIndexById(state.lastChapterId);
       if (idx >= 0) {
@@ -163,6 +168,7 @@
   };
 
   window.__setTopmost = function (v) { topmostChk.checked = !!v; };
+  window.__setAutoOpen = function (v) { if (autoOpenChk) autoOpenChk.checked = !!v; };
   window.__setFollow = function (v) { if (followChk) followChk.checked = !!v; };
 
   function applyFont() {
@@ -285,6 +291,7 @@
     state.fontSize = clamp(state.fontSize + 1, 11, 28); applyFont(); markDirty();
   });
   topmostChk.addEventListener("change", function () { post({ t: "topmost", v: topmostChk.checked }); });
+  if (autoOpenChk) autoOpenChk.addEventListener("change", function () { post({ t: "autoopen", v: autoOpenChk.checked }); });
   if (followChk) followChk.addEventListener("change", function () { post({ t: "follow", v: followChk.checked }); });
   document.getElementById("openBtn").addEventListener("click", function () { post({ t: "open" }); });
   document.getElementById("exitBtn").addEventListener("click", function () { flush(); post({ t: "exit" }); });
